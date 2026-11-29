@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   LogOut,
 } from "lucide-react";
+
 import { authClient } from "@/lib/auth-client";
 
 const navLinks = [
@@ -24,7 +25,9 @@ const navLinks = [
 
 function getInitials(name?: string | null) {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "U";
+
+  if (parts.length === 0) return "U";
+
   return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
@@ -44,6 +47,7 @@ function getDashboardHref(role?: string) {
 export default function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
+
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
 
@@ -58,14 +62,17 @@ export default function Navbar() {
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
+
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  // Close navigation menus when the route changes.
   useEffect(() => {
     setMenuOpen(false);
     setUserMenuOpen(false);
   }, [pathname]);
 
+  // Close desktop dropdown on outside click or Escape.
   useEffect(() => {
     if (!userMenuOpen) return;
 
@@ -76,7 +83,9 @@ export default function Navbar() {
     };
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setUserMenuOpen(false);
+      if (event.key === "Escape") {
+        setUserMenuOpen(false);
+      }
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -100,6 +109,7 @@ export default function Navbar() {
 
       setMenuOpen(false);
       setUserMenuOpen(false);
+
       router.replace("/login");
       router.refresh();
     } catch (error) {
@@ -109,9 +119,11 @@ export default function Navbar() {
     }
   }
 
+  // Show profile image when available, otherwise show initials.
   const avatar = user && (
     <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">
       {getInitials(user.name)}
+
       {user.image && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -133,6 +145,7 @@ export default function Navbar() {
         aria-label="Main navigation"
         className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 lg:px-8"
       >
+        {/* Logo */}
         <Link
           href="/"
           aria-label="TogetherWeCan home"
@@ -141,11 +154,13 @@ export default function Navbar() {
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm transition group-hover:bg-emerald-700">
             <HeartHandshake size={24} strokeWidth={2.2} />
           </span>
+
           <span className="text-xl font-extrabold tracking-tight text-gray-950 sm:text-2xl">
             Together<span className="text-emerald-600">WeCan</span>
           </span>
         </Link>
 
+        {/* Desktop navigation */}
         <div className="hidden items-center gap-1 md:flex">
           {navLinks.map((link) => (
             <Link
@@ -163,6 +178,7 @@ export default function Navbar() {
           ))}
         </div>
 
+        {/* Desktop authentication area */}
         <div className="hidden items-center gap-3 md:flex">
           {isPending ? (
             <div
@@ -179,9 +195,11 @@ export default function Navbar() {
                 className="flex items-center gap-2 rounded-full border border-gray-200 bg-white py-1 pl-1 pr-3 transition hover:border-emerald-600"
               >
                 {avatar}
+
                 <span className="max-w-[9rem] truncate text-sm font-medium text-gray-800">
                   {user.name}
                 </span>
+
                 <ChevronDown
                   size={16}
                   aria-hidden="true"
@@ -200,9 +218,11 @@ export default function Navbar() {
                     <p className="truncate text-sm font-semibold text-gray-900">
                       {user.name}
                     </p>
+
                     <p className="truncate text-xs text-gray-500">
                       {user.email}
                     </p>
+
                     {role && (
                       <p className="mt-1 text-xs font-semibold text-emerald-700">
                         {role}
@@ -232,6 +252,7 @@ export default function Navbar() {
                     ) : (
                       <LogOut size={16} />
                     )}
+
                     {signingOut ? "Signing out..." : "Log out"}
                   </button>
                 </div>
@@ -245,6 +266,7 @@ export default function Navbar() {
               >
                 Log in
               </Link>
+
               <Link
                 href="/register"
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
@@ -256,6 +278,7 @@ export default function Navbar() {
           )}
         </div>
 
+        {/* Mobile menu button */}
         <button
           type="button"
           aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -268,6 +291,7 @@ export default function Navbar() {
         </button>
       </nav>
 
+      {/* Mobile navigation */}
       {menuOpen && (
         <div
           id="mobile-navigation"
@@ -297,10 +321,12 @@ export default function Navbar() {
                 <>
                   <div className="flex items-center gap-3 px-2">
                     {avatar}
+
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-gray-900">
                         {user.name}
                       </p>
+
                       <p className="truncate text-xs text-gray-500">
                         {user.email}
                       </p>
@@ -328,6 +354,7 @@ export default function Navbar() {
                       ) : (
                         <LogOut size={17} />
                       )}
+
                       {signingOut ? "Signing out..." : "Log out"}
                     </button>
                   </div>
@@ -341,6 +368,7 @@ export default function Navbar() {
                   >
                     Log in
                   </Link>
+
                   <Link
                     href="/register"
                     onClick={() => setMenuOpen(false)}

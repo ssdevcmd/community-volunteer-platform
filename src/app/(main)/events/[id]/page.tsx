@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { apiRequest } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
 import type { Event } from "@/types/event";
 
 interface EventResponse {
@@ -22,23 +23,30 @@ interface EventResponse {
   event: Event;
 }
 
-export default function EventsDetailsPage () {
+export default function EventsDetailsPage() {
   const params = useParams();
   const id = params.id as string;
+
+  const { data: session } = authClient.useSession();
+  const userRole = (
+    session?.user as typeof session.user & { role?: string }
+  )?.role;
 
   const [event, setEvent] = useState<Event | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [registering, setRegistering] = useState(false);
+  const [registrationMessage, setRegistrationMessage] = useState("");
+  const [registrationError, setRegistrationError] = useState("");
+
   useEffect(() => {
-    const fetchEvent = async () => {
+    async function fetchEvent() {
       try {
         setLoading(true);
         setError("");
 
-        const data = await apiRequest<EventResponse>(
-          `/api/events/${id}`
-        );
+        const data = await apiRequest<EventResponse>(`/api/events/${id}`);
 
         setEvent(data.event);
       } catch (err) {
@@ -50,12 +58,52 @@ export default function EventsDetailsPage () {
       } finally {
         setLoading(false);
       }
-    };
+    }
 
     if (id) {
       fetchEvent();
     }
   }, [id]);
+
+  const handleRegister = async () => {
+    if (!session?.user) {
+      setRegistrationError("Please log in before registering.");
+      return;
+    }
+
+    if (userRole !== "VOLUNTEER") {
+      setRegistrationError("Only volunteers can register for events.");
+      return;
+    }
+
+    if (!event) return;
+
+    try {
+      setRegistering(true);
+      setRegistrationMessage("");
+      setRegistrationError("");
+
+      const response = await apiRequest<{
+        success: boolean;
+        message: string;
+      }>("/api/registrations", {
+        method: "POST",
+        body: JSON.stringify({
+          eventId: event._id,
+        }),
+      });
+
+      setRegistrationMessage(response.message);
+    } catch (err) {
+      setRegistrationError(
+        err instanceof Error
+          ? err.message
+          : "Registration failed. Please try again."
+      );
+    } finally {
+      setRegistering(false);
+    }
+  };
 
   const formatDate = (date: string) => {
     return new Date(date).toLocaleDateString("en-US", {
@@ -104,10 +152,13 @@ export default function EventsDetailsPage () {
     );
   }
 
+  const registrationClosed =
+    new Date(event.registrationDeadline) <= new Date() ||
+    new Date(event.date) <= new Date();
+
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
-        {/* Back Button */}
         <Link
           href="/events"
           className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-emerald-600"
@@ -117,7 +168,7 @@ export default function EventsDetailsPage () {
         </Link>
 
         <div className="grid gap-8 lg:grid-cols-3">
-          {/* Main Event Information */}
+          {/* Main event information */}
           <div className="space-y-6 lg:col-span-2">
             <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
               <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -137,9 +188,7 @@ export default function EventsDetailsPage () {
               <div className="mt-6 flex flex-col gap-4 border-b border-gray-100 pb-6 sm:flex-row sm:flex-wrap">
                 <div className="flex items-center gap-2 text-gray-600">
                   <CalendarDays className="h-5 w-5 text-emerald-600" />
-                  <span className="text-sm">
-                    {formatDate(event.date)}
-                  </span>
+                  <span className="text-sm">{formatDate(event.date)}</span>
                 </div>
 
                 <div className="flex items-center gap-2 text-gray-600">
@@ -158,7 +207,7 @@ export default function EventsDetailsPage () {
                 </p>
               </div>
 
-              {/* Required Skills */}
+              {/* Required skills */}
               <div className="mt-8">
                 <h2 className="text-xl font-bold text-gray-900">
                   Required Skills
@@ -188,7 +237,7 @@ export default function EventsDetailsPage () {
             </section>
           </div>
 
-          {/* Event Summary Sidebar */}
+          {/* Event information sidebar */}
           <aside className="h-fit rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-bold text-gray-900">
               Event Information
@@ -216,9 +265,7 @@ export default function EventsDetailsPage () {
                 </div>
 
                 <div>
-                  <p className="text-sm text-gray-500">
-                    Event Date
-                  </p>
+                  <p className="text-sm text-gray-500">Event Date</p>
                   <p className="mt-1 font-semibold text-gray-900">
                     {formatDate(event.date)}
                   </p>
@@ -246,9 +293,7 @@ export default function EventsDetailsPage () {
                 </div>
 
                 <div>
-                  <p className="text-sm text-gray-500">
-                    Category
-                  </p>
+                  <p className="text-sm text-gray-500">Category</p>
                   <p className="mt-1 font-semibold text-gray-900">
                     {event.category}
                   </p>
@@ -258,21 +303,65 @@ export default function EventsDetailsPage () {
 
             <div className="mt-8 rounded-xl bg-emerald-50 p-4">
               <p className="text-sm leading-6 text-emerald-800">
-                Interested in making a difference? Join this
-                community event and contribute your skills.
+                Interested in making a difference? Join this community event
+                and contribute your skills.
               </p>
             </div>
 
             <Link
               href="/events"
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white transition hover:bg-emerald-700"
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 px-5 py-3 font-semibold text-emerald-700 transition hover:bg-emerald-50"
             >
               <ArrowLeft size={18} />
               Explore More Events
             </Link>
+
+            <button
+              type="button"
+              onClick={handleRegister}
+              disabled={
+                registering ||
+                !session?.user ||
+                userRole !== "VOLUNTEER" ||
+                registrationClosed
+              }
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+            >
+              {registering ? "Registering..." : "Register Now"}
+            </button>
+
+            {registrationMessage && (
+              <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
+                {registrationMessage}
+              </p>
+            )}
+
+            {registrationError && (
+              <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                {registrationError}
+              </p>
+            )}
+
+            {!session?.user && (
+              <p className="mt-3 text-center text-xs text-gray-500">
+                Please log in as a volunteer to register.
+              </p>
+            )}
+
+            {session?.user && userRole !== "VOLUNTEER" && (
+              <p className="mt-3 text-center text-xs text-gray-500">
+                Only volunteer accounts can register.
+              </p>
+            )}
+
+            {registrationClosed && (
+              <p className="mt-3 text-center text-xs text-gray-500">
+                Registration for this event is closed.
+              </p>
+            )}
           </aside>
         </div>
       </div>
     </main>
   );
-};
+}
