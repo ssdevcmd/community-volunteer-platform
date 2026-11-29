@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -9,6 +10,7 @@ import { apiRequest } from "@/lib/api";
 import type { Event } from "@/types/event";
 
 interface EventsResponse {
+  success: boolean;
   events: Event[];
 }
 
@@ -20,9 +22,11 @@ export default function FeaturedEvents() {
   useEffect(() => {
     async function fetchEvents() {
       try {
-        const data = await apiRequest<EventsResponse>("/api/events");
+        setLoading(true);
+        setError("");
 
-        setEvents(data.events.slice(0, 3));
+        const data = await apiRequest<EventsResponse>("/api/events");
+        setEvents((data.events ?? []).slice(0, 3));
       } catch (err) {
         setError(
           err instanceof Error
@@ -58,7 +62,7 @@ export default function FeaturedEvents() {
 
           <Link
             href="/events"
-            className="inline-flex items-center gap-2 font-semibold text-emerald-700 hover:text-emerald-900"
+            className="inline-flex items-center gap-2 font-semibold text-emerald-700 transition hover:text-emerald-900"
           >
             Explore all events
             <ArrowRight size={18} />
