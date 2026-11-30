@@ -33,7 +33,10 @@ export default function EventsPage() {
         setLoading(true);
         setError("");
 
-        const data = await apiRequest<EventsResponse>("/api/events");
+        const data = await apiRequest<EventsResponse>("/api/events", 
+          {},
+          { auth: "optional" }
+        );
 
         setEvents(data.events);
       } catch (err) {
@@ -63,7 +66,7 @@ export default function EventsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Hero */}
-      <section className="bg-gradient-to-r from-red-600 to-rose-500 px-4 py-16 text-center text-white sm:py-20">
+      <section className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-600 px-4 py-16 text-center text-white sm:py-20">
         <div className="mx-auto max-w-3xl">
           <span className="rounded-full bg-white/15 px-4 py-2 text-sm font-medium">
             Make a Difference Together
@@ -95,7 +98,7 @@ export default function EventsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by event name, location..."
-                className="w-full rounded-lg border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                className="w-full rounded-lg border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
               />
             </div>
 
@@ -105,7 +108,7 @@ export default function EventsPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-red-500 sm:w-56"
+                className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 sm:w-56"
               >
                 {categories.map((item) => (
                   <option key={item} value={item}>
@@ -165,7 +168,7 @@ export default function EventsPage() {
                 setSearch("");
                 setCategory("All");
               }}
-              className="mt-5 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+             className="mt-5 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
             >
               Clear Filters
             </button>
