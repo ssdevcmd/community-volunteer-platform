@@ -25,7 +25,10 @@ export default function FeaturedEvents() {
         setLoading(true);
         setError("");
 
-        const data = await apiRequest<EventsResponse>("/api/events");
+        const data = await apiRequest<EventsResponse>("/api/events", 
+          {},
+          { auth: "optional" }
+        );
         setEvents((data.events ?? []).slice(0, 3));
       } catch (err) {
         setError(
