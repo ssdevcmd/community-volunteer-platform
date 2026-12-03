@@ -6,11 +6,11 @@ import { apiRequest } from "@/lib/api";
 
 const categoryOptions = [
   "Environment",
-  "Healthcare",
   "Education",
-  "Social Welfare",
-  "Community Development",
+  "Healthcare",
+  "Community",
   "Animal Welfare",
+  "Other",
 ];
 
 export default function EventForm() {
@@ -45,8 +45,27 @@ export default function EventForm() {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
     setError("");
+
+    const eventDate = new Date(formData.date);
+    const deadline = new Date(formData.registrationDeadline);
+
+    if (eventDate.getTime() <= Date.now()) {
+      setError("Event date must be in the future.");
+      return;
+    }
+
+    if (deadline.getTime() <= Date.now()) {
+      setError("Registration deadline must be in the future.");
+      return;
+    }
+
+    if (deadline >= eventDate) {
+      setError("Registration deadline must be before the event date.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       await apiRequest("/api/events", {
@@ -74,19 +93,29 @@ export default function EventForm() {
   }
 
   const inputClass =
-    "w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100";
+    "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
 
-  const labelClass = "mb-2 block text-sm font-semibold text-gray-700";
+  const labelClass =
+    "mb-2 block text-sm font-semibold text-gray-700";
+
+  const minDateTime = new Date(
+    Date.now() - new Date().getTimezoneOffset() * 60000,
+  )
+    .toISOString()
+    .slice(0, 16);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
 
-      {/* Event title */}
+      {/* Event Title */}
       <div>
         <label htmlFor="title" className={labelClass}>
           Event Title *
@@ -118,7 +147,7 @@ export default function EventForm() {
           placeholder="Describe your event, its purpose, and activities..."
           rows={5}
           maxLength={3000}
-          className={inputClass}
+          className={`${inputClass} resize-y`}
           required
         />
       </div>
@@ -178,14 +207,17 @@ export default function EventForm() {
             name="date"
             value={formData.date}
             onChange={handleChange}
+            min={minDateTime}
             className={inputClass}
-            min={new Date().toISOString().slice(0, 16)}
             required
           />
         </div>
 
         <div>
-          <label htmlFor="registrationDeadline" className={labelClass}>
+          <label
+            htmlFor="registrationDeadline"
+            className={labelClass}
+          >
             Registration Deadline *
           </label>
 
@@ -195,13 +227,14 @@ export default function EventForm() {
             name="registrationDeadline"
             value={formData.registrationDeadline}
             onChange={handleChange}
+            min={minDateTime}
             className={inputClass}
             required
           />
         </div>
       </div>
 
-      {/* Capacity */}
+      {/* Maximum Volunteers */}
       <div>
         <label htmlFor="maxVolunteers" className={labelClass}>
           Maximum Volunteers *
@@ -220,7 +253,7 @@ export default function EventForm() {
         />
       </div>
 
-      {/* Skills */}
+      {/* Required Skills */}
       <div>
         <label htmlFor="requiredSkills" className={labelClass}>
           Required Skills
@@ -240,12 +273,13 @@ export default function EventForm() {
         </p>
       </div>
 
-      {/* Submit */}
+      {/* Actions */}
       <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={() => router.back()}
-          className="rounded-lg border border-gray-200 px-6 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+          disabled={loading}
+          className="rounded-xl border border-gray-200 px-6 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
         >
           Cancel
         </button>
@@ -253,7 +287,7 @@ export default function EventForm() {
         <button
           type="submit"
           disabled={loading}
-          className="rounded-lg bg-red-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Creating Event..." : "Publish Event"}
         </button>
