@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -25,9 +24,10 @@ interface EventResponse {
 
 export default function EventsDetailsPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params.id as string;
 
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending } = authClient.useSession();
   const userRole = (
     session?.user as typeof session.user & { role?: string }
   )?.role;
@@ -41,29 +41,41 @@ export default function EventsDetailsPage() {
   const [registrationError, setRegistrationError] = useState("");
 
   useEffect(() => {
-    async function fetchEvent() {
-      try {
-        setLoading(true);
-        setError("");
+  if (isPending) return;
 
-        const data = await apiRequest<EventResponse>(`/api/events/${id}`);
+  if (!session?.user) {
+    router.replace("/login");
+    return;
+  }
 
-        setEvent(data.event);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load event details."
-        );
-      } finally {
-        setLoading(false);
-      }
+  async function fetchEvent() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const data = await apiRequest<EventResponse>(
+        `/api/events/${id}`,
+        {
+          auth: "required",
+        },
+      );
+
+      setEvent(data.event);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load event details.",
+      );
+    } finally {
+      setLoading(false);
     }
+  }
 
-    if (id) {
-      fetchEvent();
-    }
-  }, [id]);
+  if (id) {
+    fetchEvent();
+  }
+}, [id, session, isPending, router]);
 
   const handleRegister = async () => {
     if (!session?.user) {
