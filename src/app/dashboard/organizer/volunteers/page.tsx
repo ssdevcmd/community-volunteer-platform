@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -73,13 +72,10 @@ export default function OrganizerVolunteersPage() {
       setUpdatingId(registrationId);
       setError("");
 
-      await apiRequest(
-        `/api/organizer/volunteers/${registrationId}/status`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ status }),
-        }
-      );
+      await apiRequest(`/api/organizer/volunteers/${registrationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
 
       setRegistrations((previous) =>
         previous.map((registration) =>
@@ -90,7 +86,44 @@ export default function OrganizerVolunteersPage() {
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to update registration."
+        err instanceof Error
+          ? err.message
+          : "Failed to update volunteer status."
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+    const completeParticipation = async (registrationId: string) => {
+      if (
+        !window.confirm(
+          "Are you sure this volunteer has completed the event?"
+        )
+      ) {
+        return;
+      }
+    try {
+      setUpdatingId(registrationId);
+      setError("");
+
+      await apiRequest(
+        `/api/organizer/volunteers/${registrationId}/complete`,
+        {
+          method: "PATCH",
+        }
+      );
+
+      setRegistrations((previous) =>
+        previous.map((registration) =>
+          registration._id === registrationId
+            ? { ...registration, status: "COMPLETED" }
+            : registration
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to complete volunteer participation."
       );
     } finally {
       setUpdatingId(null);
@@ -103,6 +136,10 @@ export default function OrganizerVolunteersPage() {
 
   const confirmed = registrations.filter(
     (item) => item.status === "CONFIRMED"
+  ).length;
+
+  const completed = registrations.filter(
+    (item) => item.status === "COMPLETED"
   ).length;
 
   if (loading) {
@@ -126,10 +163,11 @@ export default function OrganizerVolunteersPage() {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Total Registrations" value={registrations.length} />
         <StatCard title="Pending" value={pending} />
         <StatCard title="Confirmed" value={confirmed} />
+        <StatCard title="Completed" value={completed} />
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white">
@@ -210,6 +248,21 @@ export default function OrganizerVolunteersPage() {
                     </button>
                   </div>
                 )}
+
+                {registration.status === "CONFIRMED" &&
+                  registration.event &&
+                  new Date(registration.event.date) <= new Date() && (
+                    <button
+                      onClick={() => completeParticipation(registration._id)}
+                      disabled={updatingId === registration._id}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      <CheckCircle size={16} />
+                      {updatingId === registration._id
+                        ? "Updating..."
+                        : "Mark as Completed"}
+                    </button>
+                  )}
               </article>
             ))}
           </div>
