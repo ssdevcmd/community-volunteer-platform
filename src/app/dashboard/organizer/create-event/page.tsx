@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -6,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import { toast } from "react-toastify";
 
 const categories = [
   "Environment",
@@ -85,12 +85,16 @@ export default function CreateEventPage() {
       !form.category ||
       !form.registrationDeadline
     ) {
-      setError("Please complete all required fields.");
+      const msg = "Please complete all required fields.";
+      setError(msg);
+      toast.warning(msg);
       return;
     }
 
     if (new Date(form.registrationDeadline) >= new Date(form.date)) {
-      setError("Registration deadline must be before the event date.");
+     const msg = "Registration deadline must be before the event date.";
+      setError(msg);
+      toast.warning(msg);
       return;
     }
 
@@ -106,14 +110,19 @@ export default function CreateEventPage() {
         }),
       });
 
+      toast.success(
+        status === "PUBLISHED"
+        ? "Event published successfully!"
+        : "Event saved as draft."
+      );
+
       router.push("/dashboard/organizer/my-events");
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to create event."
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to create event.";
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
