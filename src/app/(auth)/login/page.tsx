@@ -45,6 +45,8 @@ export default function LoginPage() {
         return;
       }
 
+      toast.success("Login successful !");
+
       router.push("/dashboard");
       router.refresh();
     } catch {
