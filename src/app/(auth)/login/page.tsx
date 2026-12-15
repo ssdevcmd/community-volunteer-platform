@@ -15,6 +15,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { toast } from "react-toastify";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,14 +39,20 @@ export default function LoginPage() {
       });
 
       if (signInError) {
-        setError(signInError.message || "Invalid email or password.");
+        const message = signInError.message || "Invalid email or password. Please try again.";
+        setError(message);
+        toast.error(message);
         return;
       }
+
+      toast.success("Login successful !");
 
       router.push("/dashboard");
       router.refresh();
     } catch {
-      setError("Unable to sign in. Please try again.");
+      const message = "Unable to sign in. Please try again later.";
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }

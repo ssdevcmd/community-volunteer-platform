@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { toast } from "react-toastify";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -35,12 +36,16 @@ export default function RegisterPage() {
     setError("");
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      const message = "Passwords do not match.";
+      setError(message);
+      toast.warn(message);
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must contain at least 8 characters.");
+      const message ="Password must contain at least 8 characters.";
+      setError(message);
+      toast.warn(message);
       return;
     }
 
@@ -55,14 +60,19 @@ export default function RegisterPage() {
       });
 
       if (signUpError) {
-        setError(signUpError.message || "Unable to create your account.");
+        const message = signUpError.message || "Unable to create your account.";
+        setError(message);
+        toast.error(message);
         return;
       }
-
+      
+      toast.success("Account created! Welcome to the community.")
       router.push("/dashboard");
       router.refresh();
     } catch {
-      setError("Something went wrong. Please try again.");
+      const message = "Something went wrong. Please try again.";
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
