@@ -191,13 +191,13 @@ export default function OrganizerDashboardPage() {
   };
 
   // Recent registrations
-const recentRegistrations = [...registrations]
-  .sort(
-    (a, b) =>
-      new Date(b.registeredAt).getTime() -
-      new Date(a.registeredAt).getTime(),
-  )
-  .slice(0, 5);
+  const recentRegistrations = [...registrations]
+    .sort(
+      (a, b) =>
+        new Date(b.registeredAt).getTime() -
+        new Date(a.registeredAt).getTime(),
+    )
+    .slice(0, 5);
 
   // Statistics cards
   const stats = [
@@ -350,40 +350,40 @@ const recentRegistrations = [...registrations]
         })}
       </section>
 
-     {/* Quick Actions */}
-<section>
-  <div className="mb-4">
-    <h2 className="text-lg font-bold text-gray-950">
-      Quick Actions
-    </h2>
-    <p className="mt-1 text-sm text-gray-500">
-      Manage your events and volunteer activities.
-    </p>
-  </div>
+      {/* Quick Actions */}
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-gray-950">
+            Quick Actions
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Manage your events and volunteer activities.
+          </p>
+        </div>
 
-  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-    <QuickAction
-      title="Create Event"
-      description="Create and publish a new community event."
-      href="/dashboard/organizer/create-event"
-      icon={<Plus size={21} />}
-    />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <QuickAction
+            title="Create Event"
+            description="Create and publish a new community event."
+            href="/dashboard/organizer/create-event"
+            icon={<Plus size={21} />}
+          />
 
-    <QuickAction
-      title="Manage Events"
-      description="Edit, publish, and manage your events."
-      href="/dashboard/organizer/my-events"
-      icon={<CalendarDays size={21} />}
-    />
+          <QuickAction
+            title="Manage Events"
+            description="Edit, publish, and manage your events."
+            href="/dashboard/organizer/my-events"
+            icon={<CalendarDays size={21} />}
+          />
 
-    <QuickAction
-      title="Manage Volunteers"
-      description="Review registrations and manage volunteers."
-      href="/dashboard/organizer/volunteers"
-      icon={<Users size={21} />}
-    />
-  </div>
-</section> 
+          <QuickAction
+            title="Manage Volunteers"
+            description="Review registrations and manage volunteers."
+            href="/dashboard/organizer/volunteers"
+            icon={<Users size={21} />}
+          />
+        </div>
+      </section>
 
       {/* Recent Events */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -540,94 +540,94 @@ const recentRegistrations = [...registrations]
         )}
       </section>
 
-    {/* Recent Registrations */}
-<section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-  {/* Section Header */}
-  <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
-    <div>
-      <h2 className="text-lg font-bold text-gray-950">
-        Recent Registrations
-      </h2>
+      {/* Recent Registrations */}
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+        {/* Section Header */}
+        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-lg font-bold text-gray-950">
+              Recent Registrations
+            </h2>
 
-      <p className="mt-1 text-sm text-gray-500">
-        Keep track of the latest volunteer registrations.
-      </p>
-    </div>
-
-    <Link
-      href="/dashboard/organizer/volunteers"
-      className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
-    >
-      View All Registrations
-      <ArrowRight size={16} />
-    </Link>
-  </div>
-
-  {recentRegistrations.length === 0 ? (
-    <div className="px-5 py-12 text-center">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-        <Users size={26} />
-      </div>
-
-      <h3 className="mt-4 font-semibold text-gray-900">
-        No registrations yet
-      </h3>
-
-      <p className="mt-1 text-sm text-gray-500">
-        Volunteer registrations will appear here.
-      </p>
-    </div>
-  ) : (
-    <div className="divide-y divide-gray-100">
-      {recentRegistrations.map((registration) => (
-        <div
-          key={registration._id}
-          className="flex flex-col justify-between gap-4 p-5 transition hover:bg-gray-50/70 sm:flex-row sm:items-center"
-        >
-          {/* Registration Information */}
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Users size={20} />
-            </div>
-
-            <div className="min-w-0">
-              <h3 className="truncate font-semibold text-gray-900">
-                {registration.event?.title ??
-                  "Event details unavailable"}
-              </h3>
-
-              <p className="mt-1 text-sm text-gray-500">
-                Volunteer ID: {registration.volunteerId}
-              </p>
-
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
-                <CalendarDays size={13} />
-                Registered on {formatDate(registration.registeredAt)}
-              </p>
-            </div>
+            <p className="mt-1 text-sm text-gray-500">
+              Keep track of the latest volunteer registrations.
+            </p>
           </div>
 
-          {/* Status and Action */}
-          <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-            <span
-              className={`rounded-full px-3 py-1.5 text-xs font-bold ${getRegistrationStatusStyle(registration.status)}`}
-            >
-              {registration.status}
-            </span>
-
-            <Link
-              href="/dashboard/organizer/volunteers"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
-            >
-              Review
-              <ArrowRight size={15} />
-            </Link>
-          </div>
+          <Link
+            href="/dashboard/organizer/volunteers"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
+          >
+            View All Registrations
+            <ArrowRight size={16} />
+          </Link>
         </div>
-      ))}
-    </div>
-  )}
-</section>  
+
+        {recentRegistrations.length === 0 ? (
+          <div className="px-5 py-12 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <Users size={26} />
+            </div>
+
+            <h3 className="mt-4 font-semibold text-gray-900">
+              No registrations yet
+            </h3>
+
+            <p className="mt-1 text-sm text-gray-500">
+              Volunteer registrations will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {recentRegistrations.map((registration) => (
+              <div
+                key={registration._id}
+                className="flex flex-col justify-between gap-4 p-5 transition hover:bg-gray-50/70 sm:flex-row sm:items-center"
+              >
+                {/* Registration Information */}
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <Users size={20} />
+                  </div>
+
+                  <div className="min-w-0">
+                    <h3 className="truncate font-semibold text-gray-900">
+                      {registration.event?.title ??
+                        "Event details unavailable"}
+                    </h3>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                      Volunteer ID: {registration.volunteerId}
+                    </p>
+
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
+                      <CalendarDays size={13} />
+                      Registered on {formatDate(registration.registeredAt)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Status and Action */}
+                <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                  <span
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${getRegistrationStatusStyle(registration.status)}`}
+                  >
+                    {registration.status}
+                  </span>
+
+                  <Link
+                    href="/dashboard/organizer/volunteers"
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
+                  >
+                    Review
+                    <ArrowRight size={15} />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Organizer Reminder */}
       {pendingRequests > 0 || pendingApplications > 0 ? (
