@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-
+import type React from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -12,13 +12,14 @@ import {
   Plus,
   Users,
   XCircle,
-  LoaderCircle,
   RefreshCw,
+  Sparkles,
+  Inbox,
 } from "lucide-react";
+import { toast } from "react-toastify";
 
 import { apiRequest } from "@/lib/api";
 import type { Event } from "@/types/event";
-import type React from "react";
 
 type Registration = {
   _id: string;
@@ -63,49 +64,97 @@ function getEventId(registration: Registration) {
 
 function formatDate(date: string) {
   if (!date) return "Date not available";
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return "Date not available";
 
   return new Intl.DateTimeFormat("en-BD", {
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(new Date(date));
+  }).format(parsed);
 }
 
-function getStatusStyle(status: string) {
+function formatRelativeTime(date: string) {
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return "";
+
+  const diffDays = Math.floor(
+    (Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return formatDate(date);
+}
+
+function getEventStatusBadge(status: string) {
   switch (status) {
     case "PUBLISHED":
-      return "bg-emerald-50 text-emerald-700";
-
+      return {
+        label: "Published",
+        classes: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20",
+        dot: "bg-emerald-500",
+      };
     case "CLOSED":
-      return "bg-amber-50 text-amber-700";
-
+      return {
+        label: "Closed",
+        classes: "bg-amber-50 text-amber-700 ring-1 ring-amber-600/20",
+        dot: "bg-amber-500",
+      };
     case "DRAFT":
-      return "bg-gray-100 text-gray-600";
-
+      return {
+        label: "Draft",
+        classes: "bg-gray-100 text-gray-600 ring-1 ring-gray-500/20",
+        dot: "bg-gray-400",
+      };
     default:
-      return "bg-gray-100 text-gray-600";
+      return {
+        label: status,
+        classes: "bg-gray-100 text-gray-600 ring-1 ring-gray-500/20",
+        dot: "bg-gray-400",
+      };
   }
 }
 
-function getRegistrationStatusStyle(status: Registration["status"]) {
+function getRegistrationStatusBadge(status: Registration["status"]) {
   switch (status) {
     case "PENDING":
-      return "bg-amber-50 text-amber-700";
-
+      return {
+        label: "Pending",
+        classes: "bg-amber-50 text-amber-700 ring-1 ring-amber-600/20",
+        dot: "bg-amber-500",
+      };
     case "CONFIRMED":
-      return "bg-emerald-50 text-emerald-700";
-
+      return {
+        label: "Confirmed",
+        classes: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20",
+        dot: "bg-emerald-500",
+      };
     case "COMPLETED":
-      return "bg-blue-50 text-blue-700";
-
+      return {
+        label: "Completed",
+        classes: "bg-sky-50 text-sky-700 ring-1 ring-sky-600/20",
+        dot: "bg-sky-500",
+      };
     case "CANCELLED":
-      return "bg-gray-100 text-gray-600";
-
+      return {
+        label: "Cancelled",
+        classes: "bg-gray-100 text-gray-600 ring-1 ring-gray-500/20",
+        dot: "bg-gray-400",
+      };
     case "REJECTED":
-      return "bg-red-50 text-red-700";
-
+      return {
+        label: "Rejected",
+        classes: "bg-rose-50 text-rose-700 ring-1 ring-rose-600/20",
+        dot: "bg-rose-500",
+      };
     default:
-      return "bg-gray-100 text-gray-600";
+      return {
+        label: status,
+        classes: "bg-gray-100 text-gray-600 ring-1 ring-gray-500/20",
+        dot: "bg-gray-400",
+      };
   }
 }
 
@@ -117,166 +166,261 @@ export default function OrganizerDashboardPage() {
   >([]);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async (isManualRefresh = false) => {
     try {
-      setLoading(true);
+      if (isManualRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError("");
 
-      const [eventsData, registrationsData, applicationsData] =
-        await Promise.all([
-          apiRequest<EventsResponse>("/api/events/my-events"),
-          apiRequest<RegistrationsResponse>("/api/organizer/volunteers"),
-          apiRequest<ApplicationsResponse>(
-            "/api/organizer/volunteer-applications",
-          ),
-        ]);
+      const results = await Promise.allSettled([
+        apiRequest<EventsResponse>("/api/events/my-events"),
+        apiRequest<RegistrationsResponse>("/api/organizer/volunteers"),
+        apiRequest<ApplicationsResponse>(
+          "/api/organizer/volunteer-applications"
+        ),
+      ]);
 
-      setEvents(eventsData.events ?? []);
-      setRegistrations(registrationsData.registrations ?? []);
-      setApplications(applicationsData.applications ?? []);
+      const [eventsResult, registrationsResult, applicationsResult] =
+        results;
+
+      const failedRequests: string[] = [];
+
+      if (
+        eventsResult.status === "fulfilled" &&
+        eventsResult.value?.success &&
+        Array.isArray(eventsResult.value.events)
+      ) {
+        setEvents(eventsResult.value.events);
+      } else {
+        failedRequests.push("events");
+      }
+
+      if (
+        registrationsResult.status === "fulfilled" &&
+        registrationsResult.value?.success &&
+        Array.isArray(registrationsResult.value.registrations)
+      ) {
+        setRegistrations(registrationsResult.value.registrations);
+      } else {
+        failedRequests.push("registrations");
+      }
+
+      if (
+        applicationsResult.status === "fulfilled" &&
+        applicationsResult.value?.success &&
+        Array.isArray(applicationsResult.value.applications)
+      ) {
+        setApplications(applicationsResult.value.applications);
+      } else {
+        failedRequests.push("applications");
+      }
+
+      if (failedRequests.length > 0) {
+        setError(`Failed to load: ${failedRequests.join(", ")}`);
+      } else {
+        setError("");
+      }
+
+      if (isManualRefresh) {
+        toast.success("Organizer dashboard updated");
+      }
     } catch (err) {
-      setError(
+      const message =
         err instanceof Error
           ? err.message
-          : "Failed to load dashboard data.",
-      );
+          : "Failed to load dashboard data.";
+      setError(message);
+      if (isManualRefresh) {
+        toast.error(message);
+      }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [fetchDashboardData]);
 
-  // Statistics
   const totalEvents = events.length;
 
-  const activeEvents = events.filter(
-    (event) => event.status === "PUBLISHED",
-  ).length;
+  const activeEvents = useMemo(
+    () => events.filter((event) => event.status === "PUBLISHED").length,
+    [events]
+  );
 
-  const validRegistrations = registrations.filter(
-    (registration) =>
-      registration.status !== "CANCELLED" &&
-      registration.status !== "REJECTED",
+  const validRegistrations = useMemo(
+    () =>
+      registrations.filter(
+        (registration) =>
+          registration.status !== "CANCELLED" &&
+          registration.status !== "REJECTED"
+      ),
+    [registrations]
   );
 
   const totalRegistrations = validRegistrations.length;
 
-  const pendingRequests = registrations.filter(
-    (registration) => registration.status === "PENDING",
-  ).length;
+  const pendingRequests = useMemo(
+    () =>
+      registrations.filter(
+        (registration) => registration.status === "PENDING"
+      ).length,
+    [registrations]
+  );
 
-  const pendingApplications = applications.filter(
-    (application) => application.status === "PENDING",
-  ).length;
+  const pendingApplications = useMemo(
+    () =>
+      applications.filter(
+        (application) => application.status === "PENDING"
+      ).length,
+    [applications]
+  );
 
-  // Recent events
-  const recentEvents = [...events]
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() -
-        new Date(a.createdAt).getTime(),
-    )
-    .slice(0, 3);
+  const totalPendingItems = pendingRequests + pendingApplications;
 
-  // Registration count for each event
-  const getEventVolunteerCount = (eventId: string) => {
-    return validRegistrations.filter(
-      (registration) => getEventId(registration) === eventId,
-    ).length;
-  };
+  const recentEvents = useMemo(
+    () =>
+      [...events]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() -
+            new Date(a.createdAt).getTime()
+        )
+        .slice(0, 3),
+    [events]
+  );
 
-  // Recent registrations
-  const recentRegistrations = [...registrations]
-    .sort(
-      (a, b) =>
-        new Date(b.registeredAt).getTime() -
-        new Date(a.registeredAt).getTime(),
-    )
-    .slice(0, 5);
+  const getEventVolunteerCount = useCallback(
+    (eventId: string) =>
+      validRegistrations.filter(
+        (registration) => getEventId(registration) === eventId
+      ).length,
+    [validRegistrations]
+  );
 
-  // Statistics cards
-  const stats = [
-    {
-      title: "Total Events",
-      value: totalEvents,
-      description: "Events you've created",
-      icon: CalendarDays,
-      color: "bg-blue-50 text-blue-600",
-    },
-    {
-      title: "Published Events",
-      value: activeEvents,
-      description: "Published community events",
-      icon: CheckCircle2,
-      color: "bg-emerald-50 text-emerald-600",
-    },
-    {
-      title: "Total Registrations",
-      value: totalRegistrations,
-      description: "Valid event registrations",
-      icon: Users,
-      color: "bg-purple-50 text-purple-600",
-    },
-    {
-      title: "Pending Requests",
-      value: pendingRequests,
-      description: "Registrations to review",
-      icon: Clock,
-      color: "bg-amber-50 text-amber-600",
-    },
-    {
-      title: "Pending Applications",
-      value: pendingApplications,
-      description: "Volunteer applications to review",
-      icon: Users,
-      color: "bg-indigo-50 text-indigo-600",
-    },
-  ];
+  const recentRegistrations = useMemo(
+    () =>
+      [...registrations]
+        .sort(
+          (a, b) =>
+            new Date(b.registeredAt).getTime() -
+            new Date(a.registeredAt).getTime()
+        )
+        .slice(0, 5),
+    [registrations]
+  );
+
+  const stats = useMemo(
+    () => [
+      {
+        title: "Total Events",
+        value: totalEvents,
+        description: "Events you've created",
+        icon: CalendarDays,
+        iconBg: "bg-sky-50 text-sky-600 ring-sky-100",
+        accent: "hover:border-sky-200",
+      },
+      {
+        title: "Published Events",
+        value: activeEvents,
+        description: "Live community events",
+        icon: CheckCircle2,
+        iconBg: "bg-emerald-50 text-emerald-600 ring-emerald-100",
+        accent: "hover:border-emerald-200",
+      },
+      {
+        title: "Registrations",
+        value: totalRegistrations,
+        description: "Valid volunteer sign-ups",
+        icon: Users,
+        iconBg: "bg-violet-50 text-violet-600 ring-violet-100",
+        accent: "hover:border-violet-200",
+      },
+      {
+        title: "Pending Requests",
+        value: pendingRequests,
+        description: "Registrations to review",
+        icon: Clock,
+        iconBg: "bg-amber-50 text-amber-600 ring-amber-100",
+        accent: "hover:border-amber-200",
+      },
+      {
+        title: "Pending Applications",
+        value: pendingApplications,
+        description: "Volunteer applications",
+        icon: Inbox,
+        iconBg: "bg-indigo-50 text-indigo-600 ring-indigo-100",
+        accent: "hover:border-indigo-200",
+      },
+    ],
+    [
+      totalEvents,
+      activeEvents,
+      totalRegistrations,
+      pendingRequests,
+      pendingApplications,
+    ]
+  );
 
   if (loading) {
     return (
       <div className="space-y-8 animate-pulse">
-        <div className="h-48 rounded-2xl bg-gray-200" />
+        <div className="grid gap-6 rounded-3xl bg-gray-200/80 p-8 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="h-6 w-36 rounded-full bg-gray-300" />
+            <div className="h-9 w-3/4 rounded-lg bg-gray-300" />
+            <div className="h-14 w-full rounded-lg bg-gray-300/70" />
+            <div className="h-11 w-44 rounded-xl bg-gray-300" />
+          </div>
+          <div className="h-44 rounded-2xl bg-gray-300/70 lg:col-span-5" />
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
             <div
               key={index}
-              className="h-32 rounded-2xl border border-gray-100 bg-white p-5"
+              className="h-36 rounded-2xl border border-gray-100 bg-white p-5"
             >
               <div className="h-4 w-24 rounded bg-gray-200" />
               <div className="mt-4 h-8 w-16 rounded bg-gray-200" />
-              <div className="mt-3 h-3 w-32 rounded bg-gray-100" />
+              <div className="mt-4 h-3 w-32 rounded bg-gray-100" />
             </div>
           ))}
         </div>
 
-        <div className="h-48 rounded-2xl bg-gray-100" />
+        <div className="h-64 rounded-2xl bg-gray-100" />
         <div className="h-72 rounded-2xl bg-gray-100" />
       </div>
     );
   }
 
-  if (error) {
+  if (error && events.length === 0 && registrations.length === 0 && applications.length === 0) {
     return (
-      <div className="rounded-2xl border border-red-100 bg-white p-8 text-center">
-        <XCircle className="mx-auto text-red-500" size={36} />
+      <div className="flex min-h-[55vh] flex-col items-center justify-center rounded-3xl border border-gray-200/80 bg-white p-8 text-center shadow-sm">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-100">
+          <XCircle size={28} />
+        </div>
 
-        <h2 className="mt-3 text-lg font-bold text-gray-900">
-          Unable to load dashboard
+        <h2 className="mt-5 text-xl font-bold text-gray-900">
+          Unable to load organizer dashboard
         </h2>
 
-        <p className="mt-2 text-sm text-gray-500">{error}</p>
+        <p className="mt-2 max-w-md text-sm leading-6 text-gray-500">
+          {error}
+        </p>
 
         <button
           type="button"
-          onClick={fetchDashboardData}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+          onClick={() => fetchDashboardData()}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
         >
           <RefreshCw size={16} />
           Try Again
@@ -287,67 +431,181 @@ export default function OrganizerDashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Welcome Section */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-600 p-6 text-white shadow-lg shadow-emerald-100 sm:p-8">
-        <div className="relative z-10 max-w-2xl">
-          <p className="text-sm font-semibold text-emerald-100">
-            Organizer Dashboard
+      {/* Top Header Bar */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-gray-950">
+            Organizer Overview
+          </h1>
+          <p className="text-sm text-gray-500">
+            Manage community events, volunteer capacity, and incoming requests.
           </p>
-
-          <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
-            Create Events. Inspire People. Make an Impact.
-          </h2>
-
-          <p className="mt-3 text-sm leading-6 text-emerald-50 sm:text-base">
-            Manage your community events, connect with volunteers,
-            and organize meaningful activities that bring people together.
-          </p>
-
-          <Link
-            href="/dashboard/organizer/create-event"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-emerald-700 transition hover:bg-lime-50"
-          >
-            <Plus size={18} />
-            Create New Event
-          </Link>
         </div>
 
-        <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border-[35px] border-white/10" />
-        <div className="pointer-events-none absolute -bottom-24 right-24 h-64 w-64 rounded-full bg-lime-300/10 blur-2xl" />
+        <button
+          type="button"
+          onClick={() => fetchDashboardData(true)}
+          disabled={refreshing}
+          className="inline-flex w-fit items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:border-emerald-200 hover:bg-emerald-50/50 hover:text-emerald-700 disabled:opacity-60"
+        >
+          <RefreshCw
+            size={14}
+            className={refreshing ? "animate-spin text-emerald-600" : ""}
+          />
+          {refreshing ? "Refreshing..." : "Refresh Data"}
+        </button>
+      </div>
+
+      {/* Hero + Action Queue Spotlight */}
+      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 p-6 text-white shadow-xl shadow-emerald-950/10 sm:p-8">
+        <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 backdrop-blur-xs">
+              <Sparkles size={14} className="text-lime-300" />
+              Organizer Workspace
+            </div>
+
+            <h2 className="mt-4 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
+              Create events. Inspire people. Make an impact.
+            </h2>
+
+            <p className="mt-3 max-w-xl text-sm leading-6 text-emerald-100/90 sm:text-base">
+              Launch local initiatives, coordinate volunteers, and track
+              participation across your community events in one place.
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/dashboard/organizer/create-event"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-emerald-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-lime-50"
+              >
+                <Plus size={18} />
+                Create New Event
+              </Link>
+
+              <Link
+                href="/dashboard/organizer/my-events"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
+              >
+                Manage Events
+              </Link>
+            </div>
+          </div>
+
+          {/* Pending Review Spotlight */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-300">
+                  <Clock size={15} />
+                  Review Queue
+                </span>
+                <span className="rounded-full bg-lime-300/20 px-2.5 py-0.5 text-xs font-semibold text-lime-200">
+                  {totalPendingItems} pending
+                </span>
+              </div>
+
+              {totalPendingItems > 0 ? (
+                <div className="mt-4">
+                  <h3 className="text-lg font-bold text-white">
+                    {totalPendingItems} item{totalPendingItems === 1 ? "" : "s"}{" "}
+                    awaiting review
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-5 text-emerald-100/85">
+                    {pendingRequests} event registration
+                    {pendingRequests === 1 ? "" : "s"} and{" "}
+                    {pendingApplications} volunteer application
+                    {pendingApplications === 1 ? "" : "s"} need a decision.
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <Link
+                      href="/dashboard/organizer/volunteers"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-lime-300 transition hover:text-white"
+                    >
+                      Registrations
+                      <ArrowRight size={14} />
+                    </Link>
+
+                    <Link
+                      href="/dashboard/organizer/volunteer-applications"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-lime-300 transition hover:text-white"
+                    >
+                      Applications
+                      <ArrowRight size={14} />
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <h3 className="text-lg font-bold text-white">
+                    You&apos;re all caught up
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-5 text-emerald-100/85">
+                    No pending registrations or volunteer applications right now.
+                  </p>
+                  <Link
+                    href="/dashboard/organizer/create-event"
+                    className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-lime-300 transition hover:text-white"
+                  >
+                    Plan Another Event
+                    <ArrowRight size={14} />
+                  </Link>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full border-[36px] border-white/5" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-lime-400/10 blur-3xl" />
       </section>
 
       {/* Statistics */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-gray-900">
+            Organizer Metrics
+          </h2>
+          <p className="text-sm text-gray-500">
+            Key figures across your events, registrations, and applications.
+          </p>
+        </div>
 
-          return (
-            <div
-              key={stat.title}
-              className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">
-                    {stat.title}
-                  </p>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {stats.map((stat) => {
+            const Icon = stat.icon;
 
-                  <h3 className="mt-2 text-3xl font-bold text-gray-950">
-                    {stat.value.toLocaleString()}
-                  </h3>
+            return (
+              <div
+                key={stat.title}
+                className={`group rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${stat.accent}`}
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                      {stat.title}
+                    </p>
+
+                    <h3 className="mt-2.5 text-3xl font-extrabold tracking-tight text-gray-950">
+                      {stat.value.toLocaleString()}
+                    </h3>
+                  </div>
+
+                  <div
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 transition-transform duration-200 group-hover:scale-105 ${stat.iconBg}`}
+                  >
+                    <Icon size={21} />
+                  </div>
                 </div>
 
-                <div className={`rounded-xl p-3 ${stat.color}`}>
-                  <Icon size={22} />
-                </div>
+                <p className="mt-4 text-xs text-gray-500">
+                  {stat.description}
+                </p>
               </div>
-
-              <p className="mt-3 text-xs text-gray-500">
-                {stat.description}
-              </p>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </section>
 
       {/* Quick Actions */}
@@ -356,8 +614,8 @@ export default function OrganizerDashboardPage() {
           <h2 className="text-lg font-bold text-gray-950">
             Quick Actions
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage your events and volunteer activities.
+          <p className="text-sm text-gray-500">
+            Jump straight into creating events or managing your roster.
           </p>
         </div>
 
@@ -386,47 +644,44 @@ export default function OrganizerDashboardPage() {
       </section>
 
       {/* Recent Events */}
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-        {/* Section Header */}
-        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+      <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xs">
+        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:p-6">
           <div>
             <h2 className="text-lg font-bold text-gray-950">
               Recent Events
             </h2>
-
-            <p className="mt-1 text-sm text-gray-500">
-              Track the performance of your latest events.
+            <p className="mt-0.5 text-sm text-gray-500">
+              Track volunteer capacity across your latest events.
             </p>
           </div>
 
           <Link
             href="/dashboard/organizer/my-events"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
           >
-            View All Events
-            <ArrowRight size={16} />
+            View All ({events.length})
+            <ArrowRight size={14} />
           </Link>
         </div>
 
-        {/* Event List */}
         {recentEvents.length === 0 ? (
-          <div className="px-5 py-14 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <CalendarDays size={26} />
+          <div className="flex flex-col items-center px-5 py-16 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+              <CalendarDays size={28} />
             </div>
 
-            <h3 className="mt-4 font-semibold text-gray-900">
+            <h3 className="mt-4 text-base font-bold text-gray-900">
               No events created yet
             </h3>
 
-            <p className="mt-1 text-sm text-gray-500">
-              Start by creating your first community event.
+            <p className="mt-1.5 max-w-sm text-sm leading-6 text-gray-500">
+              Start by creating your first community event and inviting local
+              volunteers.
             </p>
 
             <Link
               href="/dashboard/organizer/create-event"
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
             >
               <Plus size={16} />
               Create Your First Event
@@ -437,6 +692,7 @@ export default function OrganizerDashboardPage() {
             {recentEvents.map((event) => {
               const volunteerCount = getEventVolunteerCount(event._id);
               const capacity = event.maxVolunteers || 0;
+              const statusBadge = getEventStatusBadge(event.status);
 
               const progress =
                 capacity > 0
@@ -451,36 +707,39 @@ export default function OrganizerDashboardPage() {
               return (
                 <div
                   key={event._id}
-                  className="p-5 transition hover:bg-gray-50/70"
+                  className="p-5 transition hover:bg-gray-50/80 sm:px-6"
                 >
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-
-                    {/* Event Information */}
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold text-gray-900">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h3 className="truncate font-bold text-gray-900">
                           {event.title}
                         </h3>
 
                         <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${getStatusStyle(event.status)}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadge.classes}`}
                         >
-                          {event.status}
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${statusBadge.dot}`}
+                          />
+                          {statusBadge.label}
                         </span>
+
+                        {event.category && (
+                          <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                            {event.category}
+                          </span>
+                        )}
                       </div>
 
-                      <p className="mt-1 text-sm text-gray-500">
-                        {event.category}
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-500">
-                        <span className="flex items-center gap-1.5">
-                          <CalendarDays size={15} />
+                      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-gray-500 sm:text-sm">
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays size={14} className="text-gray-400" />
                           {formatDate(event.date)}
                         </span>
 
-                        <span className="flex items-center gap-1.5">
-                          <MapPin size={15} />
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin size={14} className="text-gray-400" />
                           {event.location}
                         </span>
                       </div>
@@ -488,9 +747,9 @@ export default function OrganizerDashboardPage() {
 
                     {/* Volunteer Capacity */}
                     <div className="w-full lg:max-w-64">
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium text-gray-600">
-                          Volunteer Capacity
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                          Capacity
                         </span>
 
                         <span className="text-sm font-bold text-gray-900">
@@ -499,39 +758,37 @@ export default function OrganizerDashboardPage() {
                       </div>
 
                       <div
-                        className="h-2.5 overflow-hidden rounded-full bg-gray-100"
+                        className="h-2 overflow-hidden rounded-full bg-gray-100"
                         role="progressbar"
                         aria-label={`Volunteer capacity for ${event.title}`}
-                        aria-valuenow={progress}
+                        aria-valuenow={Math.round(progress)}
                         aria-valuemin={0}
                         aria-valuemax={100}
                       >
                         <div
-                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                           style={{ width: `${progress}%` }}
                         />
                       </div>
 
-                      <p className="mt-2 text-xs text-gray-500">
+                      <p className="mt-1.5 text-xs text-gray-500">
                         {capacity > 0
                           ? remaining === 0
-                            ? "All volunteer spots are filled"
-                            : `${remaining} spots remaining`
+                            ? "All volunteer spots filled"
+                            : `${remaining} spot${remaining === 1 ? "" : "s"} remaining`
                           : "No capacity limit specified"}
                       </p>
                     </div>
 
-                    {/* View Event */}
                     <div className="shrink-0">
                       <Link
                         href={`/events/${event._id}`}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 lg:w-auto"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 lg:w-auto"
                       >
                         View Details
-                        <ArrowRight size={15} />
+                        <ArrowRight size={14} />
                       </Link>
                     </div>
-
                   </div>
                 </div>
               );
@@ -541,145 +798,106 @@ export default function OrganizerDashboardPage() {
       </section>
 
       {/* Recent Registrations */}
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        {/* Section Header */}
-        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+      <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xs">
+        <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:p-6">
           <div>
             <h2 className="text-lg font-bold text-gray-950">
               Recent Registrations
             </h2>
-
-            <p className="mt-1 text-sm text-gray-500">
-              Keep track of the latest volunteer registrations.
+            <p className="mt-0.5 text-sm text-gray-500">
+              Latest volunteer sign-ups across your events.
             </p>
           </div>
 
           <Link
             href="/dashboard/organizer/volunteers"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
           >
-            View All Registrations
-            <ArrowRight size={16} />
+            View All ({registrations.length})
+            <ArrowRight size={14} />
           </Link>
         </div>
 
         {recentRegistrations.length === 0 ? (
-          <div className="px-5 py-12 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <Users size={26} />
+          <div className="flex flex-col items-center px-5 py-14 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+              <Users size={28} />
             </div>
 
-            <h3 className="mt-4 font-semibold text-gray-900">
+            <h3 className="mt-4 text-base font-bold text-gray-900">
               No registrations yet
             </h3>
 
-            <p className="mt-1 text-sm text-gray-500">
-              Volunteer registrations will appear here.
+            <p className="mt-1.5 max-w-sm text-sm leading-6 text-gray-500">
+              Volunteer registrations will appear here as people sign up for your
+              events.
             </p>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
-            {recentRegistrations.map((registration) => (
-              <div
-                key={registration._id}
-                className="flex flex-col justify-between gap-4 p-5 transition hover:bg-gray-50/70 sm:flex-row sm:items-center"
-              >
-                {/* Registration Information */}
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                    <Users size={20} />
+            {recentRegistrations.map((registration) => {
+              const statusBadge = getRegistrationStatusBadge(
+                registration.status
+              );
+
+              return (
+                <div
+                  key={registration._id}
+                  className="group flex flex-col justify-between gap-4 p-5 transition hover:bg-gray-50/80 sm:flex-row sm:items-center sm:px-6"
+                >
+                  <div className="flex min-w-0 items-start gap-4">
+                    <div className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition group-hover:bg-emerald-600 group-hover:text-white">
+                      <Users size={20} />
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate font-bold text-gray-900">
+                          {registration.event?.title ??
+                            "Event details unavailable"}
+                        </h3>
+                        {registration.registeredAt && (
+                          <span className="text-xs text-gray-400">
+                            • {formatRelativeTime(registration.registeredAt)}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1 text-xs text-gray-500 sm:text-sm">
+                        Volunteer ID: {registration.volunteerId}
+                      </p>
+
+                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-gray-400">
+                        <CalendarDays size={13} />
+                        Registered {formatDate(registration.registeredAt)}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="min-w-0">
-                    <h3 className="truncate font-semibold text-gray-900">
-                      {registration.event?.title ??
-                        "Event details unavailable"}
-                    </h3>
+                  <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${statusBadge.classes}`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${statusBadge.dot}`}
+                      />
+                      {statusBadge.label}
+                    </span>
 
-                    <p className="mt-1 text-sm text-gray-500">
-                      Volunteer ID: {registration.volunteerId}
-                    </p>
-
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
-                      <CalendarDays size={13} />
-                      Registered on {formatDate(registration.registeredAt)}
-                    </p>
+                    <Link
+                      href="/dashboard/organizer/volunteers"
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-emerald-50 hover:text-emerald-700"
+                    >
+                      Review
+                      <ArrowRight size={14} />
+                    </Link>
                   </div>
                 </div>
-
-                {/* Status and Action */}
-                <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                  <span
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${getRegistrationStatusStyle(registration.status)}`}
-                  >
-                    {registration.status}
-                  </span>
-
-                  <Link
-                    href="/dashboard/organizer/volunteers"
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
-                  >
-                    Review
-                    <ArrowRight size={15} />
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
-
-      {/* Organizer Reminder */}
-      {pendingRequests > 0 || pendingApplications > 0 ? (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-amber-100 p-2 text-amber-700">
-              <Clock size={21} />
-            </div>
-
-            <div>
-              <h3 className="font-bold text-gray-900">
-                Pending requests need your attention!
-              </h3>
-
-              <p className="mt-1 text-sm leading-6 text-gray-600">
-                You have {pendingRequests} pending event registrations
-                and {pendingApplications} pending volunteer applications.
-                Review them to keep your community organized.
-              </p>
-
-              <div className="mt-3 flex flex-wrap gap-4">
-                <Link
-                  href="/dashboard/organizer/volunteers"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-amber-800 hover:text-amber-900"
-                >
-                  Review Registrations <ArrowRight size={16} />
-                </Link>
-
-                <Link
-                  href="/dashboard/organizer/volunteer-applications"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-amber-800 hover:text-amber-900"
-                >
-                  Review Applications <ArrowRight size={16} />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-5">
-          <CheckCircle2 className="shrink-0 text-emerald-600" size={23} />
-
-          <div>
-            <h3 className="font-bold text-emerald-900">
-              You're all caught up!
-            </h3>
-            <p className="mt-1 text-sm text-emerald-700">
-              There are no pending registrations or applications to review.
-            </p>
-          </div>
-        </section>
-      )}
     </div>
   );
 }
@@ -700,14 +918,14 @@ function QuickAction({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-md"
+      className="group flex items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md sm:p-6"
     >
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-colors group-hover:bg-emerald-600 group-hover:text-white">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition-colors duration-200 group-hover:bg-emerald-600 group-hover:text-white">
         {icon}
       </div>
 
       <div className="min-w-0 flex-1">
-        <h3 className="font-semibold text-gray-900 transition-colors group-hover:text-emerald-700">
+        <h3 className="font-bold text-gray-900 transition-colors group-hover:text-emerald-700">
           {title}
         </h3>
 
@@ -718,7 +936,7 @@ function QuickAction({
 
       <ArrowRight
         size={18}
-        className="shrink-0 text-gray-400 transition-all group-hover:translate-x-1 group-hover:text-emerald-600"
+        className="shrink-0 text-gray-400 transition-all duration-200 group-hover:translate-x-1 group-hover:text-emerald-600"
       />
     </Link>
   );
