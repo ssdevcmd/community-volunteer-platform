@@ -609,7 +609,7 @@ export default function UserDashboardPage() {
       setError("");
 
       const response = await apiRequest<EventsResponse>(
-        "/api/events",
+        "/api/events/upcoming",
         {},
         { auth: "optional" }
       );
