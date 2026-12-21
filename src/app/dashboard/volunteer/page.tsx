@@ -16,6 +16,19 @@ import {
   CalendarClock,
   Award,
 } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
 import { toast } from "react-toastify";
 
 import { apiRequest } from "@/lib/api";
@@ -278,6 +291,78 @@ export default function VolunteerDashboardPage() {
     return Math.round((stats.completed / stats.total) * 100);
   }, [stats.completed, stats.total]);
 
+  const monthlyParticipationData = useMemo(() => {
+    const now = new Date();
+
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(
+        now.getFullYear(),
+        now.getMonth() - 5 + index,
+        1
+      );
+
+      return {
+        key: `${date.getFullYear()}-${String(
+          date.getMonth() + 1
+        ).padStart(2, "0")}`,
+        month: date.toLocaleDateString("en-US", {
+          month: "short",
+        }),
+        Completed: 0,
+      };
+    });
+
+    registrations.forEach((registration) => {
+      if (
+        registration.status !== "COMPLETED" ||
+        !registration.event?.date
+      ) {
+        return;
+      }
+
+      const eventDate = new Date(registration.event.date);
+
+      if (Number.isNaN(eventDate.getTime())) return;
+
+      const key = `${eventDate.getFullYear()}-${String(
+        eventDate.getMonth() + 1
+      ).padStart(2, "0")}`;
+
+      const month = months.find((item) => item.key === key);
+
+      if (month) {
+        month.Completed += 1;
+      }
+    });
+
+    return months;
+  }, [registrations]);
+
+  const participationStatusChartData = useMemo(() => {
+    const statuses: RegistrationStatus[] = [
+      "COMPLETED",
+      "CONFIRMED",
+      "PENDING",
+      "CANCELLED",
+      "REJECTED",
+    ];
+
+    return statuses.map((status) => ({
+      name: status.charAt(0) + status.slice(1).toLowerCase(),
+      value: registrations.filter(
+        (registration) => registration.status === status
+      ).length,
+    }));
+  }, [registrations]);
+
+  const participationStatusColors = [
+    "#0EA5E9",
+    "#10B981",
+    "#F59E0B",
+    "#9CA3AF",
+    "#F43F5E",
+  ];
+
   if (loading) {
     return (
       <div className="space-y-8 animate-pulse">
@@ -526,6 +611,118 @@ export default function VolunteerDashboardPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Volunteer Analytics */}
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-gray-900">
+            Participation Analytics
+          </h2>
+          <p className="text-sm text-gray-500">
+            Track your completed participation and registration status.
+          </p>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-2">
+          {/* Monthly Participation Bar Chart */}
+          <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs sm:p-6">
+            <h3 className="font-bold text-gray-900">
+              Monthly Participation
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Completed events over the last six months.
+            </p>
+
+            {registrations.filter(
+              (registration) =>
+                registration.status === "COMPLETED" &&
+                registration.event?.date
+            ).length === 0 ? (
+              <div className="flex h-72 items-center justify-center text-sm text-gray-400">
+                No completed participation data yet.
+              </div>
+            ) : (
+              <div className="mt-5 h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={monthlyParticipationData}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                    />
+                    <XAxis dataKey="month" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    <Bar
+                      dataKey="Completed"
+                      fill="#10B981"
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* Participation Status Donut Chart */}
+          <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs sm:p-6">
+            <h3 className="font-bold text-gray-900">
+              Participation Status Distribution
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Breakdown of your volunteer registration statuses.
+            </p>
+
+            {registrations.length === 0 ? (
+              <div className="flex h-72 items-center justify-center text-sm text-gray-400">
+                No registration data available yet.
+              </div>
+            ) : (
+              <div className="mt-5 h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={participationStatusChartData.filter(
+                        (item) => item.value > 0
+                      )}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={65}
+                      outerRadius={100}
+                      paddingAngle={3}
+                      label={({ name, percent }) =>
+                        `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
+                      }
+                    >
+                      {participationStatusChartData
+                        .filter((item) => item.value > 0)
+                        .map((entry) => (
+                          <Cell
+                            key={entry.name}
+                            fill={
+                              participationStatusColors[
+                              ["Completed", "Confirmed", "Pending", "Cancelled", "Rejected"].indexOf(
+                                entry.name
+                              )
+                              ]
+                            }
+                          />
+                        ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend verticalAlign="bottom" />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
