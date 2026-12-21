@@ -16,6 +16,19 @@ import {
   Sparkles,
   Inbox,
 } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
 import { toast } from "react-toastify";
 
 import { apiRequest } from "@/lib/api";
@@ -318,6 +331,58 @@ export default function OrganizerDashboardPage() {
     [registrations]
   );
 
+  const eventRegistrationChartData = useMemo(() => {
+    return events
+      .map((event) => {
+        const eventRegistrations = registrations.filter(
+          (registration) => getEventId(registration) === event._id
+        );
+
+        return {
+          name:
+            event.title.length > 18
+              ? `${event.title.slice(0, 18)}...`
+              : event.title,
+          Pending: eventRegistrations.filter(
+            (registration) => registration.status === "PENDING"
+          ).length,
+          Confirmed: eventRegistrations.filter(
+            (registration) => registration.status === "CONFIRMED"
+          ).length,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.Pending + b.Confirmed - (a.Pending + a.Confirmed)
+      )
+      .slice(0, 8);
+  }, [events, registrations]);
+
+  const registrationStatusChartData = useMemo(() => {
+    const statuses: Registration["status"][] = [
+      "PENDING",
+      "CONFIRMED",
+      "COMPLETED",
+      "REJECTED",
+      "CANCELLED",
+    ];
+
+    return statuses.map((status) => ({
+      name: status.charAt(0) + status.slice(1).toLowerCase(),
+      value: registrations.filter(
+        (registration) => registration.status === status
+      ).length,
+    }));
+  }, [registrations]);
+
+  const registrationStatusColors = [
+    "#F59E0B",
+    "#10B981",
+    "#0EA5E9",
+    "#F43F5E",
+    "#9CA3AF",
+  ];
+
   const stats = useMemo(
     () => [
       {
@@ -605,6 +670,125 @@ export default function OrganizerDashboardPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Organizer Analytics */}
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-gray-900">
+            Event Analytics
+          </h2>
+          <p className="text-sm text-gray-500">
+            Understand registration activity and volunteer status across your events.
+          </p>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-2">
+          {/* Event Registration Bar Chart */}
+          <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs sm:p-6">
+            <h3 className="font-bold text-gray-900">
+              Event Registration Overview
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Pending and confirmed registrations per event.
+            </p>
+
+            {eventRegistrationChartData.length === 0 ? (
+              <div className="flex h-72 items-center justify-center text-sm text-gray-400">
+                No event data available yet.
+              </div>
+            ) : (
+              <div className="mt-5 h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={eventRegistrationChartData}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 45 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="name"
+                      angle={-25}
+                      textAnchor="end"
+                      interval={0}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Legend verticalAlign="top" height={36} />
+                    <Bar
+                      dataKey="Pending"
+                      fill="#F59E0B"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="Confirmed"
+                      fill="#10B981"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* Registration Status Donut Chart */}
+          <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs sm:p-6">
+            <h3 className="font-bold text-gray-900">
+              Registration Status Distribution
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Breakdown of all volunteer registration statuses.
+            </p>
+
+            {registrations.length === 0 ? (
+              <div className="flex h-72 items-center justify-center text-sm text-gray-400">
+                No registration data available yet.
+              </div>
+            ) : (
+              <div className="mt-5 h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={registrationStatusChartData.filter(
+                        (item) => item.value > 0
+                      )}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={65}
+                      outerRadius={100}
+                      paddingAngle={3}
+                      label={({ name, percent }) =>
+                        `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
+                      }
+                    >
+                      {registrationStatusChartData
+                        .filter((item) => item.value > 0)
+                        .map((entry) => (
+                          <Cell
+                            key={entry.name}
+                            fill={
+                              registrationStatusColors[
+                              ["Pending", "Confirmed", "Completed", "Rejected", "Cancelled"].indexOf(
+                                entry.name
+                              )
+                              ]
+                            }
+                          />
+                        ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend verticalAlign="bottom" />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
