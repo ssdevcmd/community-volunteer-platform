@@ -8,6 +8,8 @@ export interface Event {
   location: string;
   category: string;
   maxVolunteers: number;
+  registeredCount: number;
+  availableSlots: number;
   requiredSkills: string[];
   registrationDeadline: string;
   organizerId: string;

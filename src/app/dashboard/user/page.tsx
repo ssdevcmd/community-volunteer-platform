@@ -38,6 +38,15 @@ type EventsResponse = {
   };
 };
 
+type VolunteerApplication = {
+  status: "PENDING" | "APPROVED" | "REJECTED";
+};
+
+type VolunteerApplicationResponse = {
+  success: boolean;
+  application: VolunteerApplication | null;
+};
+
 const CATEGORY_ICONS: Record<string, typeof Leaf> = {
   Environment: Leaf,
   Healthcare: Stethoscope,
@@ -99,6 +108,11 @@ export default function UserDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [application, setApplication] =
+    useState<VolunteerApplication | null>(null);
+
+  const [applicationLoading, setApplicationLoading] = useState(true);
+  const [applicationError, setApplicationError] = useState(false);
 
   const fetchEvents = useCallback(async (isManualRefresh = false) => {
     try {
@@ -149,9 +163,37 @@ export default function UserDashboardPage() {
     }
   }, []);
 
+  const fetchApplication = useCallback(async () => {
+    try {
+      setApplicationError(false);
+
+      const response =
+        await apiRequest<VolunteerApplicationResponse>(
+          "/api/volunteer-applications/my-application",
+          {},
+          { auth: "required" }
+        );
+
+      if (!response?.success) {
+        throw new Error("Unable to fetch application status.");
+      }
+
+      setApplication(response.application);
+    } catch (error) {
+      console.error("Failed to fetch volunteer application:", error);
+      setApplicationError(true);
+    } finally {
+      setApplicationLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchEvents();
   }, [fetchEvents]);
+
+  useEffect(() => {
+    void fetchApplication();
+  }, [fetchApplication]);
 
   // Published events from today onward, sorted chronologically.
   const upcomingItems = useMemo(() => {
@@ -185,17 +227,7 @@ export default function UserDashboardPage() {
     [dashboardStats.categories]
   );
 
-  const currentMonthEventsCount = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
 
-    return upcomingItems.filter(
-      ({ dateObj }) =>
-        dateObj.getMonth() === currentMonth &&
-        dateObj.getFullYear() === currentYear
-    ).length;
-  }, [upcomingItems]);
 
   const stats = useMemo(
     () => [
@@ -376,13 +408,27 @@ export default function UserDashboardPage() {
                 <ArrowRight size={16} />
               </Link>
 
-              <Link
-                href="/dashboard/user/become-volunteer"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
-              >
-                <CalendarCheck size={17} />
-                Become a Volunteer
-              </Link>
+              {!applicationLoading && !applicationError && (
+                application?.status === "APPROVED" ? (
+                  <Link
+                    href="/dashboard/volunteer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                  >
+                    <Users size={17} />
+                    Volunteer Dashboard
+                    <ArrowRight size={16} />
+                  </Link>
+                ) : application === null ? (
+                  <Link
+                    href="/dashboard/user/become-volunteer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-emerald-900 shadow-sm transition hover:bg-lime-50"
+                  >
+                    <CalendarCheck size={17} />
+                    Become a Volunteer
+                    <ArrowRight size={16} />
+                  </Link>
+                ) : null
+              )}
             </div>
           </div>
 
@@ -458,6 +504,98 @@ export default function UserDashboardPage() {
         <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full border-[36px] border-white/5" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-lime-400/10 blur-3xl" />
       </section>
+
+      {/* Volunteer Application Status */}
+      {!applicationLoading && !applicationError && (
+        <section>
+          {application === null ? (
+            <div className="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-sm">
+                  <Heart size={21} />
+                </div>
+
+                <div>
+                  <h3 className="font-bold text-gray-900">
+                    Become a Volunteer
+                  </h3>
+
+                  <p className="mt-1 text-sm leading-6 text-gray-600">
+                    Join our community and contribute your time and skills
+                    to meaningful initiatives.
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/dashboard/user/become-volunteer"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+              >
+                Apply Now
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs sm:p-6">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${application.status === "PENDING"
+                    ? "bg-amber-50 text-amber-600"
+                    : application.status === "APPROVED"
+                      ? "bg-emerald-50 text-emerald-600"
+                      : "bg-rose-50 text-rose-600"
+                    }`}
+                >
+                  {application.status === "PENDING" ? (
+                    <CalendarClock size={21} />
+                  ) : application.status === "APPROVED" ? (
+                    <CalendarCheck size={21} />
+                  ) : (
+                    <AlertCircle size={21} />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold text-gray-900">
+                      Volunteer Application
+                    </h3>
+
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${application.status === "PENDING"
+                        ? "bg-amber-50 text-amber-700"
+                        : application.status === "APPROVED"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-rose-50 text-rose-700"
+                        }`}
+                    >
+                      {application.status}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-6 text-gray-600">
+                    {application.status === "PENDING"
+                      ? "Your application has been submitted successfully and is currently under review by the organizer."
+                      : application.status === "APPROVED"
+                        ? "Congratulations! Your volunteer application has been approved. You can now participate as a volunteer."
+                        : "Your volunteer application was not approved. You can contact the organizer for more information."}
+                  </p>
+
+                  {application.status === "APPROVED" && (
+                    <Link
+                      href="/dashboard/volunteer"
+                      className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                    >
+                      Go to Volunteer Dashboard
+                      <ArrowRight size={15} />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Statistics */}
       <section>
@@ -649,13 +787,26 @@ export default function UserDashboardPage() {
                       )}
 
                       {event.maxVolunteers > 0 && (
-                        <p className="flex items-center gap-2">
-                          <Users
-                            size={15}
-                            className="shrink-0 text-gray-400"
-                          />
-                          Up to {event.maxVolunteers} volunteers
-                        </p>
+                        <div className="space-y-1.5">
+                          <p className="flex items-center gap-2">
+                            <Users
+                              size={15}
+                              className="shrink-0 text-gray-400"
+                            />
+                            {event.registeredCount} / {event.maxVolunteers} volunteers registered
+                          </p>
+
+                          <p
+                            className={`pl-6 text-xs font-semibold ${event.availableSlots === 0
+                                ? "text-rose-600"
+                                : "text-emerald-700"
+                              }`}
+                          >
+                            {event.availableSlots === 0
+                              ? "Fully booked"
+                              : `${event.availableSlots} slots available`}
+                          </p>
+                        </div>
                       )}
                     </div>
 
@@ -677,34 +828,39 @@ export default function UserDashboardPage() {
       </section>
 
       {/* Call to Action */}
-      <section className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-emerald-200/70 bg-gradient-to-r from-emerald-50 to-teal-50 p-6 sm:flex-row sm:items-center sm:p-8">
-        <div>
-          <div className="inline-flex items-center gap-2 text-emerald-700">
-            <Heart size={18} />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              Be Part of the Change
-            </span>
-          </div>
+      {!applicationLoading &&
+        !applicationError &&
+        application === null && (
+          <section className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-emerald-200/70 bg-gradient-to-r from-emerald-50 to-teal-50 p-6 sm:flex-row sm:items-center sm:p-8">
+            <div>
+              <div className="inline-flex items-center gap-2 text-emerald-700">
+                <Heart size={18} />
+                <span className="text-xs font-bold uppercase tracking-wider">
+                  Be Part of the Change
+                </span>
+              </div>
 
-          <h2 className="mt-2 text-xl font-bold text-gray-950">
-            Ready to Become a Volunteer?
-          </h2>
+              <h2 className="mt-2 text-xl font-bold text-gray-950">
+                Ready to Become a Volunteer?
+              </h2>
 
-          <p className="mt-1.5 max-w-xl text-sm leading-6 text-gray-600">
-            Join our volunteer community and start making a positive impact
-            through meaningful local activities.
-          </p>
-        </div>
-
-        <Link
-          href="/dashboard/user/become-volunteer"
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
-        >
-          <CalendarCheck size={18} />
-          Become a Volunteer
-        </Link>
-      </section>
+              <p className="mt-1.5 max-w-xl text-sm leading-6 text-gray-600">
+                Join our volunteer community and start making a positive impact
+                through meaningful local activities.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/user/become-volunteer"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-emerald-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-lime-50"
+            >
+              <CalendarCheck size={17} />
+              Become a Volunteer
+              <ArrowRight size={16} />
+            </Link>
+          </section>
+        )}
     </div>
+
   );
 }
 
