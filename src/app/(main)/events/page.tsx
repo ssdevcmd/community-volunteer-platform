@@ -10,6 +10,7 @@ import {
 import EventCard from "@/components/events/EventCard";
 import { apiRequest } from "@/lib/api";
 import type { Event } from "@/types/event";
+import { useSearchParams } from "next/navigation";
 
 type Pagination = {
   currentPage: number;
@@ -37,9 +38,11 @@ const categories = [
 ];
 
 export default function EventsPage() {
+  const searchParams = useSearchParams();
+  const initialCategory = searchParams.get("category") || "All";
   const [events, setEvents] = useState<Event[]>([]);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All");
+  const [category, setCategory] = useState(initialCategory);
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
 
@@ -290,8 +293,8 @@ export default function EventsPage() {
                         page === pageNumber ? "page" : undefined
                       }
                       className={`h-10 min-w-10 rounded-lg px-3 text-sm font-semibold transition ${page === pageNumber
-                          ? "bg-emerald-600 text-white"
-                          : "border border-gray-200 bg-white text-gray-700 hover:bg-emerald-50 hover:text-emerald-700"
+                        ? "bg-emerald-600 text-white"
+                        : "border border-gray-200 bg-white text-gray-700 hover:bg-emerald-50 hover:text-emerald-700"
                         }`}
                     >
                       {pageNumber}
