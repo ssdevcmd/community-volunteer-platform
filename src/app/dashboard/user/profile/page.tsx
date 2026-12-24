@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState, useEffect } from "react";
 import { authClient } from "@/lib/auth-client";
 import {
   User,
@@ -15,6 +16,71 @@ import {
 
 export default function UserProfilePage() {
   const { data: session, isPending } = authClient.useSession();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [name, setName] = useState("");
+  const [image, setImage] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    if (session?.user) {
+      setName(session.user.name || "");
+      setImage(session.user.image || "");
+    }
+  }, [session?.user]);
+
+  const handleSave = async () => {
+    const trimmedName = name.trim();
+    setSuccess("");
+
+    if (!trimmedName) {
+      setError("Name cannot be empty.");
+      return;
+    }
+
+    if (trimmedName.length < 2) {
+      setError("Name must be at least 2 characters.");
+      return;
+    }
+
+    if (image.trim()) {
+      try {
+        const imageUrl = new URL(image.trim());
+
+        if (!["http:", "https:"].includes(imageUrl.protocol)) {
+          setError("Please provide a valid image URL.");
+          return;
+        }
+      } catch {
+        setError("Please provide a valid image URL.");
+        return;
+      }
+    }
+
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const { error: updateError } = await authClient.updateUser({
+        name: trimmedName,
+        image: image.trim() || null,
+      });
+
+      if (updateError) {
+        setError(updateError.message || "Failed to update profile.");
+        return;
+      }
+
+      setSuccess("Your profile has been updated successfully.");
+      setIsEditing(false);
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   if (isPending) {
     return (
@@ -36,7 +102,7 @@ export default function UserProfilePage() {
 
   const user = session.user;
 
-  const initials = (user.name || "User")
+  const initials = (name || "User")
     .split(" ")
     .map((part) => part[0])
     .join("")
@@ -60,6 +126,15 @@ export default function UserProfilePage() {
         </p>
       </div>
 
+      {success && (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
+        >
+          {success}
+        </p>
+      )}
+
       {/* Profile Overview */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="h-32 bg-gradient-to-r from-emerald-500 to-teal-400" />
@@ -67,10 +142,10 @@ export default function UserProfilePage() {
         <div className="px-6 pb-7">
           <div className="-mt-12 flex flex-col gap-5 sm:flex-row sm:items-end">
             {/* Profile Image */}
-            {user.image ? (
+            {image ? (
               <img
-                src={user.image}
-                alt={user.name || "User"}
+                src={image}
+                alt={name || "User"}
                 className="h-24 w-24 rounded-2xl border-4 border-white bg-white object-cover shadow-sm"
               />
             ) : (
@@ -81,7 +156,7 @@ export default function UserProfilePage() {
 
             <div className="pb-1">
               <h2 className="text-xl font-bold text-gray-900">
-                {user.name || "User"}
+                {name || "User"}
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
@@ -89,15 +164,139 @@ export default function UserProfilePage() {
               </p>
             </div>
 
-            <div className="sm:ml-auto sm:pb-1">
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:pb-1">
               <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700">
                 <User className="h-4 w-4" />
                 Regular User
               </span>
+
+              {!isEditing && (
+                <button
+                  onClick={() => {
+                    setName(user.name || "");
+                    setImage(user.image || "");
+                    setError("");
+                    setIsEditing(true);
+                  }}
+                  className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  Edit Profile
+                </button>
+              )}
+
+              {isEditing && (
+                <button
+                  onClick={() => {
+                    setName(user.name || "");
+                    setImage(user.image || "");
+                    setError("");
+                    setIsEditing(false);
+                  }}
+                  disabled={isSaving}
+                  className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </div>
         </div>
       </section>
+
+      {isEditing && (
+        <section className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-sm sm:p-8">
+          <div className="mb-6">
+            <h2 className="text-lg font-bold text-gray-900">
+              Edit Your Profile
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Update your personal information.
+            </p>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave();
+            }}
+            className="space-y-5"
+          >
+            {/* Full Name */}
+            <div>
+              <label
+                htmlFor="profile-name"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Full Name
+              </label>
+
+              <input
+                id="profile-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your full name"
+                maxLength={80}
+                required
+                disabled={isSaving}
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+              />
+            </div>
+
+            {/* Profile Image URL */}
+            <div>
+              <label
+                htmlFor="profile-image"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Profile Image URL
+              </label>
+
+              <input
+                id="profile-image"
+                type="url"
+                value={image}
+                onChange={(e) => setImage(e.target.value)}
+                placeholder="https://example.com/profile.jpg"
+                disabled={isSaving}
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+              />
+
+              <p className="mt-2 text-xs text-gray-400">
+                Provide a publicly accessible image URL. Leave empty to use your initials.
+              </p>
+            </div>
+
+            {/* Error Message */}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+              >
+                {error}
+              </p>
+            )}
+
+            {/* Save Button */}
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {/* Account Information */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -128,7 +327,7 @@ export default function UserProfilePage() {
             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
               <User className="h-4 w-4 text-gray-400" />
               <span className="text-sm text-gray-700">
-                {user.name || "Not provided"}
+                {name || "Not provided"}
               </span>
             </div>
           </div>
