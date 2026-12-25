@@ -11,6 +11,7 @@ export interface VolunteerApplication {
   phone: string;
   motivation: string;
   skills: string[];
+  availability?: string;
   status: VolunteerApplicationStatus;
   submittedAt: string;
   updatedAt: string;
