@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -8,6 +7,7 @@ import {
   RefreshCw,
   UserCheck,
   XCircle,
+  Loader2,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import type { VolunteerApplication } from "@/types/volunteer-application";
@@ -22,6 +22,7 @@ export default function VolunteerApplicationsPage() {
     VolunteerApplication[]
   >([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -45,6 +46,15 @@ export default function VolunteerApplicationsPage() {
       setLoading(false);
     }
   }, []);
+
+  const handleRefresh = async () => {
+    try {
+      setRefreshing(true);
+      await fetchApplications();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     fetchApplications();
@@ -105,33 +115,47 @@ export default function VolunteerApplicationsPage() {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">
-        Loading volunteer applications...
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+        <div className="rounded-2xl bg-emerald-50 p-4">
+          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        </div>
+
+        <div className="text-center">
+          <p className="font-semibold text-gray-800">
+            Loading applications
+          </p>
+          <p className="mt-1 text-sm text-gray-500">
+            Please wait while we fetch volunteer applications.
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 p-6 sm:p-8">
+    <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="mb-2 text-sm font-medium text-green-700">
             ORGANIZER DASHBOARD
           </p>
-          <h1 className="text-3xl font-bold text-gray-900">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
             Volunteer Applications
           </h1>
-          <p className="mt-2 text-gray-500">
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-600 sm:text-base">
             Review applications and approve new community volunteers.
           </p>
         </div>
 
         <button
-          onClick={fetchApplications}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <RefreshCw size={16} />
-          Refresh
+          <RefreshCw
+            className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+          />
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
@@ -157,18 +181,24 @@ export default function VolunteerApplicationsPage() {
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700 shadow-sm"
+        >
           {error}
-        </p>
+        </div>
       )}
 
       {message && (
-        <p className="rounded-lg bg-green-50 p-4 text-sm text-green-700">
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-700 shadow-sm"
+        >
           {message}
-        </p>
+        </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm">
         <div className="border-b border-gray-200 px-6 py-5">
           <h2 className="font-semibold text-gray-900">
             All Applications
@@ -179,19 +209,20 @@ export default function VolunteerApplicationsPage() {
         </div>
 
         {applications.length === 0 ? (
-          <div className="p-12 text-center">
-            <UserCheck className="mx-auto mb-3 text-gray-300" size={36} />
-            <p className="font-medium text-gray-700">
+          <div className="flex flex-col items-center justify-center px-6 py-16 text-center sm:py-20">
+            <UserCheck className="mb-4 rounded-2xl bg-emerald-50 p-4 text-emerald-500" size={36} />
+            <p className="text-base font-semibold text-gray-900">
               No volunteer applications yet
             </p>
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="mt-2 max-w-sm text-sm leading-6 text-gray-500">
               New applications will appear here.
             </p>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
             {applications.map((application) => (
-              <article key={application._id} className="p-6">
+              <article key={application._id}
+                className="border-b border-gray-100 p-5 transition-colors duration-200 last:border-b-0 hover:bg-gray-50/60 sm:p-6">
                 <div className="flex flex-col justify-between gap-4 lg:flex-row">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-3">
@@ -202,7 +233,7 @@ export default function VolunteerApplicationsPage() {
                       <StatusBadge status={application.status} />
                     </div>
 
-                    <div className="mt-2 space-y-1 text-sm text-gray-500">
+                    <div className="mt-3 space-y-1.5 text-sm leading-6 text-gray-500">
                       <p>{application.email}</p>
                       <p>Phone: {application.phone}</p>
                       <p>
@@ -219,24 +250,24 @@ export default function VolunteerApplicationsPage() {
                     </div>
 
                     <div className="mt-4">
-                      <p className="text-sm font-semibold text-gray-700">
+                      <p className="text-sm font-semibold tracking-wide text-gray-800">
                         Motivation
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-600">
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-7 text-gray-600">
                         {application.motivation}
                       </p>
                     </div>
 
                     {application.skills.length > 0 && (
                       <div className="mt-4">
-                        <p className="mb-2 text-sm font-semibold text-gray-700">
+                        <p className="mb-3 text-sm font-semibold tracking-wide text-gray-800">
                           Skills
                         </p>
                         <div className="flex flex-wrap gap-2">
                           {application.skills.map((skill) => (
                             <span
                               key={skill}
-                              className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600"
+                              className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
                             >
                               {skill}
                             </span>
@@ -253,7 +284,7 @@ export default function VolunteerApplicationsPage() {
                           updateApplication(application._id, "APPROVED")
                         }
                         disabled={updatingId === application._id}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-emerald-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <CheckCircle2 size={16} />
                         Approve
@@ -264,7 +295,7 @@ export default function VolunteerApplicationsPage() {
                           updateApplication(application._id, "REJECTED")
                         }
                         disabled={updatingId === application._id}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 shadow-sm transition-all duration-200 hover:border-red-300 hover:bg-red-50 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <XCircle size={16} />
                         Reject
@@ -293,12 +324,12 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5">
+    <div className="group rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-md">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-gray-500">{title}</p>
-        <div className={`rounded-lg p-2 ${color}`}>{icon}</div>
+        <div className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-105 ${color}`}>{icon}</div>
       </div>
-      <p className="mt-4 text-3xl font-bold text-gray-900">{value}</p>
+      <p className="mt-4 text-3xl font-bold tracking-tight text-gray-900">{value}</p>
     </div>
   );
 }
@@ -309,14 +340,14 @@ function StatusBadge({
   status: VolunteerApplication["status"];
 }) {
   const styles = {
-    PENDING: "bg-amber-50 text-amber-700",
-    APPROVED: "bg-green-50 text-green-700",
-    REJECTED: "bg-red-50 text-red-700",
+    PENDING: "border border-amber-200 bg-amber-50 text-amber-700",
+    APPROVED: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+    REJECTED: "border border-red-200 bg-red-50 text-red-700",
   };
 
   return (
     <span
-      className={`rounded-full px-3 py-1 text-xs font-semibold ${styles[status]}`}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide ${styles[status]}`}
     >
       {status}
     </span>
